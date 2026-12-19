@@ -12,6 +12,9 @@ const TOPIC_MUC_ROOM_NAME = "E2E Topic Test Room";
 const TOPIC_MUC_ROOM_JID = `${TOPIC_MUC_ROOM_LOCALPART}@${XMPP_MUC_DOMAIN}`;
 const MUC_SUBJECT = "Welcome to the test room";
 
+const HISTORY_MUC_ROOM_LOCALPART = "e2eroom-history";
+const HISTORY_MUC_ROOM_JID = `${HISTORY_MUC_ROOM_LOCALPART}@${XMPP_MUC_DOMAIN}`;
+
 const test = baseTest.override("testEnvOpts", () => ({
   config: {
     portals: {
@@ -119,5 +122,30 @@ describe("XMPP MUC portal rooms", () => {
       name: string;
     };
     expect(nameContent.name).toEqual(TOPIC_MUC_ROOM_NAME);
+  });
+
+  test("shows a Matrix user who joins a portal the MUC's history from before they joined", async ({
+    testEnv,
+    alice,
+  }) => {
+    await joinAsOwnerAndSetName(testEnv.xmpp, HISTORY_MUC_ROOM_JID, "E2E History Test Room");
+    const body = "said in the MUC before any Matrix user joined";
+    await testEnv.xmpp.send(
+      xml("message", { type: "groupchat", to: HISTORY_MUC_ROOM_JID }, xml("body", {}, body)),
+    );
+    // Well before the join, so it is history and not a message racing the bridge's own MUC join.
+    await new Promise((r) => setTimeout(r, 10_000));
+
+    // Registered before joining so we don't lose the message to a race.
+    const replayed = alice.waitForEvent(
+      "room.message",
+      (_roomId: string, ev: { content: { body?: string } }) =>
+        ev.content.body === body ? ev : undefined,
+      "Timed out waiting for the MUC's history in the portal room",
+    );
+
+    await alice.joinRoom(`#_bifrost_${HISTORY_MUC_ROOM_LOCALPART}:${testEnv.serverName}`);
+
+    await expect(replayed).resolves.toBeTruthy();
   });
 });
