@@ -120,4 +120,33 @@ describe("XMPP MUC portal rooms", () => {
     };
     expect(nameContent.name).toEqual(TOPIC_MUC_ROOM_NAME);
   });
+
+  test("shows a Matrix user who joins a portal the MUC's history from before they joined", async ({
+    testEnv,
+    alice,
+  }) => {
+    // A new room for each attempt: on a retry the bridge would already be in the old one, and would
+    // relay the message live.
+    const localpart = `e2eroom-history-${Date.now()}`;
+    const mucJid = `${localpart}@${XMPP_MUC_DOMAIN}`;
+    await joinAsOwnerAndSetName(testEnv.xmpp, mucJid, "E2E History Test Room");
+    const body = "said in the MUC before any Matrix user joined";
+    await testEnv.xmpp.send(
+      xml("message", { type: "groupchat", to: mucJid }, xml("body", {}, body)),
+    );
+    // Let the message age, so that replaying only the last few seconds before the join is not enough.
+    await new Promise((r) => setTimeout(r, 10_000));
+
+    // Registered before joining so we don't lose the message to a race.
+    const replayed = alice.waitForEvent(
+      "room.message",
+      (_roomId: string, ev: { content: { body?: string } }) =>
+        ev.content.body === body ? ev : undefined,
+      "Timed out waiting for the MUC's history in the portal room",
+    );
+
+    await alice.joinRoom(`#_bifrost_${localpart}:${testEnv.serverName}`);
+
+    await expect(replayed).resolves.toBeTruthy();
+  });
 });
