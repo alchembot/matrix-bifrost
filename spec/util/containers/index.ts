@@ -39,6 +39,7 @@ export async function createContainers(
       users: [{ exclusive: true, regex: `@_bifrost_.*:${serverName}` }],
       aliases: [{ exclusive: true, regex: `#_bifrost_.*:${serverName}` }],
     },
+    protocols: ["xmpp"],
     "de.sorunome.msc2409.push_ephemeral": true,
   } as AppServiceOutput);
 
