@@ -219,4 +219,33 @@ describe("XMPP gateway history backfill", () => {
     );
     await expect(unexpectedSecondMessage).rejects.toThrow();
   });
+
+  test("replays messages sent before the first XMPP user joined a history-visible room", async ({
+    testEnv,
+    alice,
+  }) => {
+    await alice.setDisplayName("Alice");
+    // public_chat defaults history_visibility to "shared", so this history is visible to
+    // any joiner on the Matrix side.
+    const alias = await createPublicRoom(
+      testEnv,
+      alice,
+      "gateway-early-history-room",
+      "Gateway Early History Room",
+    );
+    const roomId = await alice.resolveRoom(alias);
+    await alice.sendMessage(roomId, { msgtype: "m.text", body: "sent before any XMPP user" });
+
+    // The first XMPP user to join should be offered the room's history, as a Matrix user
+    // joining the same room would see it.
+    const history = collectStanzas(
+      testEnv.xmpp,
+      "replayed history on first join",
+      isDelayedGroupchatMessage,
+      1,
+    );
+    await joinGateway(testEnv, `${roomJid(alias)}/bob`);
+    const [first] = await history;
+    expect(first.getChildText("body")).toEqual("sent before any XMPP user");
+  });
 });
